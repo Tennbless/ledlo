@@ -153,6 +153,7 @@ clientScript.onload=()=>{try{initializeLEDLO()}catch(error){unavailable();consol
 document.head.appendChild(clientScript);
 function initializeLEDLO(){
 const SB_URL="https://oynqmeibwitftutmiikp.supabase.co",SB_KEY="sb_publishable_xABAuvixhDZdrkG2nIpHAA_lvPZY5oz"; /* publishable key: safe in the page. NEVER put the service_role key here. */
+let recovering=/type=recovery/.test(location.hash+location.search);
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const ROLES={admin:"Senior Admin",concierge:"Concierge",volunteer:"Volunteer",member:"Member"},AUD={all:"Everyone",members:"All members",concierges:"All concierges",volunteers:"All volunteers"};
 const AGREE_VER="2026-12-21";
@@ -194,9 +195,9 @@ const val=id=>($(id)||{}).value?.trim()||"";
 function idle(){clearTimeout(timer);if(me)timer=setTimeout(()=>signOut("You were signed out after 10 minutes of inactivity."),600000)}
 ["click","keydown","touchstart"].forEach(e=>addEventListener(e,idle));
 async function signOut(msg){clearSupport();await sb.auth.signOut();me=null;tab="";cur=null;login(msg)}
-sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY")resetView()});
+sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){recovering=true;resetView()}});
 function resetView(){$("who").innerHTML="";$("app").innerHTML=`<div class="card login"><h2>Choose a new password</h2><label>New password (12+ characters)</label><input id="np" type="password"><div class="err" id="e"></div><button class="pri" id="sv">Save password</button></div>`;
- $("sv").onclick=async()=>{const p=$("np").value;if(p.length<12)return $("e").textContent="Please use at least 12 characters.";const {error}=await sb.auth.updateUser({password:p});if(error)return $("e").textContent=error.message;boot()}}
+ $("sv").onclick=async()=>{const p=$("np").value;if(p.length<12)return $("e").textContent="Please use at least 12 characters.";const {error}=await sb.auth.updateUser({password:p});if(error)return $("e").textContent=error.message;recovering=false;try{history.replaceState(null,"",location.pathname)}catch(_){}boot()}}
 function login(msg){clearSupport();
  $("who").innerHTML="";
  $("app").innerHTML=`<div class="entry">
@@ -222,6 +223,7 @@ const netErr=e=>!!e&&(e.name==="AuthRetryableFetchError"||e.status===0||e.status
 async function loadDir(){dir={};(await ok(sb.from("directory").select("*"))).forEach(x=>dir[x.id]=x)}
 async function boot(){
  try{
+  if(recovering){resetView();return}
   const {data:{session}}=await sb.auth.getSession();if(!session)return login();
   me=await ok(sb.from("profiles").select("*").eq("id",session.user.id).single());
   if(me.status!=="active"){await sb.auth.signOut();me=null;return login("This account is suspended. Please contact the administrator.")}
