@@ -209,11 +209,16 @@ function login(msg){clearSupport();
  $("entryForm").onsubmit=e=>{e.preventDefault();if(!$("go").disabled)submitLogin()};
  const submitLogin=async()=>{
   if(Date.now()<lockUntil)return $("e").textContent="Too many attempts. Please try again in a few minutes.";
-  $("go").disabled=true;const {error}=await sb.auth.signInWithPassword({email:val("em"),password:$("pw").value});
+  $("go").disabled=true;let error=null;try{({error}=await sb.auth.signInWithPassword({email:val("em"),password:$("pw").value}))}catch(x){error=x}
+  if(error&&netErr(error)){$("go").disabled=false;return $("e").textContent="We couldn't reach LEDLO right now. Please check your connection and try again."}
   if(error){fails++;$("go").disabled=false;if(fails>=5){lockUntil=Date.now()+300000;fails=0;$("e").textContent="Locked for 5 minutes."}else $("e").textContent="Email or password didn't match."}
   else{fails=0;await boot();audit("Signed in")}};
- $("fg").onclick=async()=>{const e=val("em");if(!e)return $("e").textContent="Enter your email first.";await sb.auth.resetPasswordForEmail(e,{redirectTo:location.href.split("#")[0]});$("e").textContent="If that email has an account, a reset link is on its way."};
+ $("fg").onclick=async()=>{const e=val("em");if(!e)return $("e").textContent="Enter your email first.";
+  $("e").textContent="Sending…";let err=null;
+  try{({error:err}=await sb.auth.resetPasswordForEmail(e,{redirectTo:location.href.split("#")[0]}))}catch(x){err=x}
+  $("e").textContent=!err?"If that email has an account, a reset link is on its way. Please check your spam folder too.":err.status===429?"Too many requests. Please wait a few minutes and try again.":netErr(err)?"We couldn't reach the service or send the email. Please try again in a few minutes.":"If that email has an account, a reset link is on its way."};
 }
+const netErr=e=>!!e&&(e.name==="AuthRetryableFetchError"||e.status===0||e.status>=500||/fetch|network/i.test(e.message||""));
 async function loadDir(){dir={};(await ok(sb.from("directory").select("*"))).forEach(x=>dir[x.id]=x)}
 async function boot(){
  try{
